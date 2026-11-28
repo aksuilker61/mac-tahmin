@@ -87,6 +87,11 @@ select:focus-visible, #degis:focus-visible { outline: 2px solid var(--accent); o
 .secim-dugme[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .secim-dugme[aria-pressed="true"] b { color: var(--accent); }
 .secim-dugme .duzey { display: none; }
+.tek-bolum { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+.tek { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 620px; }
+.tek .secim-dugme { background: var(--panel); }
+.tek .secim-dugme .duzey { display: block; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.tek .secim-dugme:nth-child(2) { border-color: var(--accent); }   /* orta risk öne çıkar */
 .secim-yok { color: var(--muted); text-align: center; align-self: center; }
 .ozet { display: flex; flex-direction: column; gap: 6px; }
 .durum { font-size: 13px; color: var(--muted); }
@@ -243,6 +248,10 @@ button.satir.secili .ad::after { content: " ✓"; color: var(--accent); }
     <div class="durum" id="durum"></div>
     <div class="skor" id="skor"></div>
     <div class="kunye" id="kunye"></div>
+    <div class="tek-bolum" id="tek-bolum" hidden>
+      <span class="etiket">Tek maç tahmini: programın bu maçtaki seçimi</span>
+      <div class="tek" id="tek"></div>
+    </div>
   </section>
 
   <section class="pazarlar" id="pazarlar"></section>
@@ -522,7 +531,7 @@ function kuponCiz() {
 const RISK = { dusuk: { alt: 1.15, ust: 1.45, ad: "Düşük risk" },
                orta: { alt: 1.40, ust: 1.85, ad: "Orta risk" },
                yuksek: { alt: 1.60, ust: 2.30, ad: "Yüksek risk" } };
-const ADETLER = [2, 3, 4, 5, 6, 7, 8];
+const ADETLER = [1, 2, 3, 4, 5, 6, 7, 8];
 let adet = 3;                    // programın seçeceği kupondaki maç sayısı
 try { adet = +localStorage.getItem("mac-tahmin-adet") || 3; } catch (e) { adet = 3; }
 if (!ADETLER.includes(adet)) adet = 3;
@@ -586,6 +595,17 @@ function macAc(lig, m) {         // maçı yukarıdaki tahmin görünümünde a�
 const DUZEYLER = [["dusuk", "Düşük"], ["orta", "Orta"], ["yuksek", "Riskli"]];
 const duzeyAdi = ad => (ad === "Riskli" ? ad : ad + " risk");
 const kisaPazar = b => b.replace(" Alt/Üst", "").replace("Maç Sonucu (1X2)", "Maç sonucu");
+// Bir risk düzeyindeki seçimi gösteren, dokununca kupona ekleyen düğme (seçim yoksa çizgi)
+function secimDugmesi(x, ad) {
+  if (!x) return el("span", "secim-yok", "–");
+  const secili = kupon.some(q => q.id === x.id && q.pazar === x.pazar && q.secim === x.secim);
+  const b = el("button", "secim-dugme"); b.type = "button"; b.setAttribute("aria-pressed", String(secili));
+  b.title = secili ? "Kupondan çıkar" : "Kupona ekle";
+  b.append(el("span", "duzey", duzeyAdi(ad)), el("b", "", kisaPazar(x.pazar) + ": " + x.secim),
+           el("span", "", "%" + tr(x.ol * 100, 0) + " · oran " + tr(1 / x.ol, 2)));
+  b.addEventListener("click", () => kuponSec(x.lig, x.ev, x.dep, x.pazar, x.secim));
+  return b;
+}
 function haftaSecimleri(lig) {
   return baslamamis(lig).slice().sort((a, b) => (a[5] || 0) - (b[5] || 0)).map(m =>
     ({ m, secim: Object.fromEntries(DUZEYLER.map(([k]) => [k, enIyiSecim(lig, m, RISK[k].alt, RISK[k].ust)])) }));
@@ -619,15 +639,7 @@ function haftaCiz() {
     mac.addEventListener("click", () => { $("ev").value = m[0]; $("dep").value = m[1]; ciz(); $("skor").scrollIntoView({ behavior: "smooth", block: "center" }); });
     satir.appendChild(mac);
     for (const [k, ad] of DUZEYLER) {
-      const x = secim[k];
-      if (!x) { satir.appendChild(el("span", "secim-yok", "–")); continue; }
-      const secili = kupon.some(q => q.id === x.id && q.pazar === x.pazar && q.secim === x.secim);
-      const b = el("button", "secim-dugme"); b.type = "button"; b.setAttribute("aria-pressed", String(secili));
-      b.title = secili ? "Kupondan çıkar" : "Kupona ekle";
-      b.append(el("span", "duzey", ad), el("b", "", kisaPazar(x.pazar) + ": " + x.secim),
-               el("span", "", "%" + tr(x.ol * 100, 0) + " · oran " + tr(1 / x.ol, 2)));
-      b.addEventListener("click", () => kuponSec(x.lig, x.ev, x.dep, x.pazar, x.secim));
-      satir.appendChild(b);
+      satir.appendChild(secimDugmesi(secim[k], ad));
     }
     tablo.appendChild(satir);
   }
@@ -646,7 +658,7 @@ function kurCiz() {
   for (const n of ADETLER) {
     const b = el("button", "dugme", String(n)); b.type = "button";
     b.setAttribute("aria-pressed", String(adet === n));
-    b.setAttribute("aria-label", n + " maçlık kupon");
+    b.setAttribute("aria-label", n === 1 ? "Tek maç" : n + " maçlık kupon");
     b.addEventListener("click", () => { adet = n; try { localStorage.setItem("mac-tahmin-adet", String(n)); } catch (e) {} kurCiz(); });
     adetKutu.appendChild(b);
   }
@@ -726,7 +738,7 @@ function ciz() {
   const skor = $("skor"), kunye = $("kunye"), kutu = $("pazarlar");
   skor.textContent = ""; kutu.textContent = "";
   if (ev[0] === dep[0]) {
-    $("durum").textContent = "";
+    $("durum").textContent = ""; $("tek-bolum").hidden = true;
     kunye.textContent = "Ev sahibi ve deplasman için farklı takımlar seçin.";
     return;
   }
@@ -745,6 +757,11 @@ function ciz() {
   kunye.textContent = "Beklenen gol · 1. yarı " + tr(r.l1, 2) + ", 2. yarı " + tr(r.l2, 2) +
     " · En olası skorlar: " + r.skorlar.map(s => s[1] + "-" + s[2] + " (%" + Math.round(s[0] * 100) + ")").join(", ") +
     (r.korner ? " · Beklenen korner " + tr(r.korner[0], 1) + " – " + tr(r.korner[1], 1) : "");
+  // Tek maç tahmini: seçili maç için üç risk düzeyinde programın seçimi
+  const tek = $("tek"); tek.textContent = "";
+  const mm = oran || [ev[0], dep[0]];
+  for (const [k, ad] of DUZEYLER) tek.appendChild(secimDugmesi(enIyiSecim(lig, mm, RISK[k].alt, RISK[k].ust), ad));
+  $("tek-bolum").hidden = false;
   let bolum = null;
   for (const [baslik, secenekler, grup] of r.pazarlar) {
     if (grup !== bolum) { bolum = grup; kutu.appendChild(el("h2", "bolum", grup)); }
