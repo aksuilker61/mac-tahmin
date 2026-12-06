@@ -104,7 +104,10 @@ seçer. Aynı maçlar listelenir; listeden tek tek eklenip karma kupon yapılabi
   kuponu yalnızca İddaa'da oynanabilen seçimlerden kurar. Servis belgelenmiş
   bir API değildir; ulaşılamazsa bu sayfa eski haliyle kalır. Sayfa açıldığında
   ve "Oranları yenile"ye basıldığında oranları tarayıcıdan doğrudan İddaa'dan
-  canlı alır; üretimden sonra programa giren maçlar `iddaa_adlar.json`
+  canlı alır. İddaa'nın verisinde iki oran vardır: standart oran (bayiler ve
+  bütün yasal siteler; varsayılan) ve yalnızca iddaa.com'da geçerli, biraz daha
+  yüksek "Kral Oran"; sayfada ikisi arasında geçilebilir. Standartta 1,00 olan
+  seçenek oynanamaz sayılır; üretimden sonra programa giren maçlar `iddaa_adlar.json`
   sözlüğüyle tanınır (her üretimde görülen takım adları eklenir).
 
 "Haftanın maçları" bölümü seçili ligin yaklaşan bütün maçlarını listeler ve her

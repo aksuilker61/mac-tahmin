@@ -146,8 +146,10 @@ def _pazarlar(olay):
             continue
         secenekler = {}
         for o in m.get("o", []):
+            # "wodd" standart İddaa oranıdır (bayiler ve bütün yasal siteler); "odd" yalnızca
+            # iddaa.com'a özel, biraz daha yüksek "Kral Oran"dır. Standart oran esas alınır.
             try:
-                oran = float(o["odd"])
+                oran = float(o["wodd"] if o.get("wodd") is not None else o["odd"])
             except (KeyError, TypeError, ValueError):
                 continue
             if oran > 1.0:                      # 1,00 "bu seçenek oynanamaz" demek

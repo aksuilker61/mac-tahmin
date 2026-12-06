@@ -178,6 +178,7 @@ button.satir.secili .ad::after { content: " ✓"; color: var(--accent); }
 .bacak .iddaa { white-space: nowrap; font-size: 13px; }
 .surum { font-size: 13px; margin: 6px 0 0; }
 .surum a { color: var(--accent); font-weight: 600; }
+.iddaa-satir { display: flex; flex-direction: column; gap: 6px; color: var(--muted); }
 .rozet { display: inline-block; font-family: var(--body); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: var(--accent-fg); background: var(--accent); border-radius: 999px; padding: 3px 10px; vertical-align: middle; margin-left: 8px; }
 .satir.favori .ad, .satir.favori .yuzde { font-weight: 600; color: var(--accent); }
 .satir.favori .cubuk i { background: var(--accent); }
@@ -231,7 +232,14 @@ button.satir.secili .ad::after { content: " ✓"; color: var(--accent); }
     <h1>Maç Tahmin<span class="rozet" id="rozet" hidden>İddaa oranlı</span></h1>
     <p class="alt">İki takımı seçin; olasılıklar ve adil oranlar anında hesaplanır. Yaklaşan maçlarda, oranı yayımlanmışsa tahmin o oranlara dayanır. Bir satıra tıklayarak seçimi kupona ekleyin.</p>
     <p class="surum" id="surum"></p>
-    <p class="surum" id="iddaa-satir" hidden><span id="iddaa-durum"></span> <button class="dugme kucuk" id="iddaa-yenile" type="button">Oranları yenile</button></p>
+    <div class="surum iddaa-satir" id="iddaa-satir" hidden>
+      <div class="dizi">
+        <button class="dugme kucuk" type="button" data-oran-turu="standart" title="Bayilerde ve bütün yasal sitelerde geçerli oran">Standart oran</button>
+        <button class="dugme kucuk" type="button" data-oran-turu="kral" title="Yalnızca iddaa.com'da geçerli, biraz daha yüksek oran">Kral Oran (iddaa.com)</button>
+        <button class="dugme kucuk" id="iddaa-yenile" type="button">Oranları yenile</button>
+      </div>
+      <span id="iddaa-durum"></span>
+    </div>
   </header>
 
   <section class="secim">
@@ -844,7 +852,7 @@ function ciz() {
     lig.mac + " maç, son veri " + lig.son + ". " +
     (lig.tur === "kupa" ? "Takım gücü, kendi ligindeki güç ile ligin Avrupa'daki düzeyinin çarpımıdır. " : "") +
     (verisiz.length ? verisiz.join(" ve ") + " için ulusal lig verisi yok; gücü yalnızca Avrupa maçlarından tahmin edildi, belirsizlik daha yüksek. " : "") +
-    (VERI.iddaa ? "İddaa sütunu iddaa.com programındaki orandır ve İddaa'nın payını içerir; sayfa açıldığında ve \"Oranları yenile\"ye basıldığında canlı alınır. Oynamadan önce oranı ve MBS'yi İddaa'da doğrulayın. İddaa 18 yaşından büyükler içindir. " : "") +
+    (VERI.iddaa ? "İddaa sütunu iddaa.com programındaki orandır ve İddaa'nın payını içerir; sayfa açıldığında ve \"Oranları yenile\"ye basıldığında canlı alınır. Standart oran bayilerde ve bütün yasal sitelerde geçerlidir; Kral Oran yalnızca iddaa.com'da geçerli, biraz daha yüksek orandır. Oynamadan önce oranı ve MBS'yi İddaa'da doğrulayın. İddaa 18 yaşından büyükler içindir. " : "") +
     "Oran = 1 / olasılık, bahis şirketi komisyonu içermez. Kaynaklar: sonuçlar, xG ve bahis şirketlerinin ortalama oranları football-data.co.uk; yaklaşan maçlar, oranları ve Avrupa kupaları ESPN. Veriler " + VERI.uretim + " (TSİ) itibarıyladır ve günde üç kez yenilenir. İstatistiksel tahmindir, kesinlik taşımaz.";
 }
 
@@ -869,6 +877,9 @@ $("lig").value = acilis.kod;
 takimlariDoldur(); kuponCiz(); ciz();
 
 // ---- İddaa'lı sayfa: oranlar sayfa açılınca doğrudan İddaa'dan canlı alınır ----
+// İki oran türü var: standart oran (bayiler ve bütün yasal siteler) ve iddaa.com'a özel Kral Oran
+let iddaaKral = false;
+try { iddaaKral = localStorage.getItem("mac-tahmin-kral") === "1"; } catch (e) {}
 function paysiz(...oranlar) {
   const t = oranlar.map(x => 1 / x);
   if (t.some(x => !(x > 0 && x < 1))) return null;
@@ -909,7 +920,8 @@ function iddaaAyikla(olay) {
     let baslik = tanim[0];
     if (baslik.includes("%s")) { if (!m.sov) continue; baslik = baslik.replace("%s", m.sov); }
     const sec = {};
-    for (const o of m.o || []) { const x = +o.odd; if (x > 1) sec[iddaaSecenekAdi(tanim[1], o.n)] = x; }   // 1,00: oynanamaz
+    // wodd: standart İddaa oranı; odd: iddaa.com'a özel Kral Oran. 1,00: bu seçenek oynanamaz
+    for (const o of m.o || []) { const x = +(iddaaKral || o.wodd == null ? o.odd : o.wodd); if (x > 1) sec[iddaaSecenekAdi(tanim[1], o.n)] = x; }
     if (!Object.keys(sec).length) continue;
     let sira = VERI.iddaaPazar.indexOf(baslik);
     if (sira < 0) { VERI.iddaaPazar.push(baslik); sira = VERI.iddaaPazar.length - 1; }
@@ -964,7 +976,7 @@ async function iddaaYenile() {
     }
     for (const lig of VERI.ligler) lig.yaklasan.sort((a, b) => (a[5] || 0) - (b[5] || 0));
     const t = new Date(), iki = x => String(x).padStart(2, "0");
-    durum.textContent = "İddaa oranları canlı alındı: " + iki(t.getHours()) + ":" + iki(t.getMinutes()) + " · " + n + " maç" + (yeni ? " (" + yeni + " yeni)" : "") + ".";
+    durum.textContent = (iddaaKral ? "Kral Oran" : "Standart İddaa oranları") + " canlı alındı: " + iki(t.getHours()) + ":" + iki(t.getMinutes()) + " · " + n + " maç" + (yeni ? " (" + yeni + " yeni)" : "") + ".";
   } catch (hata) {
     durum.textContent = "İddaa'ya şu an ulaşılamadı; sayfadaki oranlar " + VERI.uretim + " tarihli.";
   }
@@ -976,7 +988,13 @@ async function iddaaYenile() {
 if (VERI.iddaa) {
   $("iddaa-satir").hidden = false;
   $("iddaa-yenile").addEventListener("click", iddaaYenile);
-  iddaaYenile();
+  const turCiz = () => { for (const b of document.querySelectorAll("[data-oran-turu]")) b.setAttribute("aria-pressed", String((b.dataset.oranTuru === "kral") === iddaaKral)); };
+  for (const b of document.querySelectorAll("[data-oran-turu]")) b.addEventListener("click", () => {
+    iddaaKral = b.dataset.oranTuru === "kral";
+    try { localStorage.setItem("mac-tahmin-kral", iddaaKral ? "1" : "0"); } catch (e) {}
+    turCiz(); iddaaYenile();
+  });
+  turCiz(); iddaaYenile();
 }
 for (const b of document.querySelectorAll("[data-oto]")) b.addEventListener("click", () => otoKupon(b.dataset.oto));
 $("temizle").addEventListener("click", () => { kupon = []; kuponKaydet(); kuponCiz(); ciz(); });
