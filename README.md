@@ -95,6 +95,15 @@ bölümünde gün ve lig süzgeci vardır; süzgece uyan başlamamış maçlarda
 program, seçilen maç sayısında (2–8) düşük, orta ya da yüksek riskli kupon
 seçer. Aynı maçlar listelenir; listeden tek tek eklenip karma kupon yapılabilir.
 
+İki sürüm üretilir ve birbirine bağlanır:
+
+- `index.html`: yaklaşan maçlar ve oranlar uluslararası kaynaklardan.
+- `iddaa.html` (`--iddaa`): beklenen goller iddaa.com programındaki oranlardan
+  çözülür (`iddaa.py`); her seçimde adil oranın yanında İddaa oranı, kuponda
+  toplam İddaa oranı, beklenen geri dönüş ve MBS kuralı gösterilir. Program
+  kuponu yalnızca İddaa'da oynanabilen seçimlerden kurar. Servis belgelenmiş
+  bir API değildir; ulaşılamazsa bu sayfa eski haliyle kalır.
+
 "Haftanın maçları" bölümü seçili ligin yaklaşan bütün maçlarını listeler ve her
 maç için düşük, orta ve riskli düzeyde programın en olası seçimini verir; tek
 tek ya da bir düzeyin tamamı kupona alınabilir. Komut satırında aynısı:

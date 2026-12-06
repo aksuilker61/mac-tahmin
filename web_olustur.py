@@ -4,6 +4,7 @@ katsayılarını hesaplayıp sablon.html içine gömer, index.html olarak yazar.
 
     python3 web_olustur.py                       # index.html (sayfa parçası)
     python3 web_olustur.py --tam index.html      # tek başına açılan tam sayfa
+    python3 web_olustur.py --tam iddaa.html --iddaa   # İddaa oranlı sürüm
 
 Sayfa internetten veri çekmez; tahminler ve yaklaşan maçların bahis oranları
 bu betiğin çalıştığı andaki veriye dayanır. Güncellemek için yeniden çalıştırın.
@@ -32,13 +33,31 @@ ISKELET = """<!doctype html>
 """
 
 
-def kayit(kod, ad, tur, m, takimlar, mac, son, yaklasan, verisiz=()):
+IDDAA_PAZAR = []          # sayfaya gömülen İddaa pazar adları (sıra numarasıyla anılır)
+
+
+def _iddaa_kaydi(o):
+    """İddaa oranlarını sayfa için sıkıştırır: {pazar sırası: [MBS, {seçenek: oran}]}"""
+    if not o:
+        return None
+    cikti = {}
+    for pazar, secenekler in o["oran"].items():
+        if pazar not in IDDAA_PAZAR:
+            IDDAA_PAZAR.append(pazar)
+        cikti[IDDAA_PAZAR.index(pazar)] = [o["pazar_mbs"][pazar], secenekler]
+    return cikti
+
+
+def kayit(kod, ad, tur, m, takimlar, mac, son, yaklasan, verisiz=(), idd=None):
     """Bir lig/kupa için sayfaya gömülecek katsayılar.
     takım: [ad, hücum, savunma, ilk yarı gol payı, ulusal lig verisi yok mu,
             korner hücum, korner savunma]  (korner modeli yoksa son ikisi None)
-    yaklaşan: [ev, dep, tarih, piyasanın beklediği ev golü, dep golü, başlama anı]
-              (oranı yayımlanmamış maçta goller None)"""
-    mac_oran = sorted(((v[0], v[3] or 0, k[1], k[2], v[1], v[2]) for k, v in yaklasan.items()
+    yaklaşan: [ev, dep, tarih, piyasanın beklediği ev golü, dep golü, başlama anı,
+               İddaa oranları, piyasanın beklediği ilk yarı golü]
+              (oranı yayımlanmamış maçta goller None; son ikisi yalnız İddaa'lı sayfada)"""
+    idd = idd or {}
+    mac_oran = sorted(((v[0], v[3] or 0, k[1], k[2], v[1], v[2], (v[4] if len(v) > 4 else None) or 0)
+                       for k, v in yaklasan.items()
                        if k[0] == kod and k[1] in takimlar and k[2] in takimlar), key=lambda x: x[:4])
     km = m.get("korner")
 
@@ -52,8 +71,9 @@ def kayit(kod, ad, tur, m, takimlar, mac, son, yaklasan, verisiz=()):
         "takimlar": [[t, round(m["huc"][t], 4), round(m["sav"][t], 4),
                       round(m["pay"][t], 4), int(t in verisiz), kor(t, "huc"), kor(t, "sav")]
                      for t in takimlar],
-        "yaklasan": [[e, d, t.strftime("%d.%m"), le and round(le, 3), ld and round(ld, 3), an]
-                     for t, an, e, d, le, ld in mac_oran],
+        "yaklasan": [[e, d, t.strftime("%d.%m"), le and round(le, 3), ld and round(ld, 3), an] +
+                     ([_iddaa_kaydi(idd.get((kod, e, d))), round(l1, 3) or None] if idd else [])
+                     for t, an, e, d, le, ld, l1 in mac_oran],
     }
 
 
@@ -66,13 +86,21 @@ def main():
     yaklasan = avrupa.lig_fiksturu(bugun, lig_takimlari)     # fikstür ve tek şirketin oranı
     yaklasan.update(T.yaklasan_ulusal())                      # varsa şirketlerin ortalaması
     yaklasan.update(avrupa.yaklasan(veri, bugun))
+    idd = {}
+    if "--iddaa" in sys.argv:                  # İddaa'lı sayfa: beklenen goller ve oranlar İddaa'dan
+        import iddaa
+        tum_takimlar = dict(lig_takimlari)
+        tum_takimlar.update(avrupa.kupa_takimlari(veri, bugun))
+        idd = iddaa.birlestir(yaklasan, tum_takimlar)
+        if not idd:
+            sys.exit("İddaa oranları alınamadı; İddaa'lı sayfa üretilmedi.")
 
     am = avrupa.model_kur(veri, bugun)
     verisiz = {t for t, b in am["bilinen"].items() if not b}
     for kod, takimlar in avrupa.kupa_takimlari(veri, bugun).items():
         if takimlar:
             ligler.append(kayit(kod, avrupa.KUPALAR[kod][0], "kupa", am, takimlar,
-                                am["mac"], am["son"], yaklasan, verisiz))
+                                am["mac"], am["son"], yaklasan, verisiz, idd))
             print("%-4s %3d takım (%d verisiz)" % (kod, len(takimlar), len(verisiz & set(takimlar))))
 
     for kod, ad in T.LIGLER.items():
@@ -82,13 +110,13 @@ def main():
         guncel, maclar = veri["ulusal"][kod]
         takimlar = sorted({x[1] for x in guncel} | {x[2] for x in guncel})
         ligler.append(kayit(kod, ad, "lig", am["ulusal"][kod], takimlar, len(maclar),
-                            max(x[0] for x in maclar), yaklasan))
+                            max(x[0] for x in maclar), yaklasan, idd=idd))
         print("%-4s %3d takım, %d maç" % (kod, len(takimlar), len(maclar)))
 
     with open(os.path.join(KLASOR, "sablon.html"), encoding="utf-8") as f:
         sayfa = f.read()
     sayfa = sayfa.replace("__VERI__", json.dumps(
-        {"ligler": ligler, "piyasaPayi": T.PIYASA_PAYI,
+        {"ligler": ligler, "piyasaPayi": T.PIYASA_PAYI, "iddaa": bool(idd), "iddaaPazar": IDDAA_PAZAR,
          "kornerR": T.KORNER_R, "kornerCizgiler": list(T.KORNER_CIZGILER),
          "uretim": datetime.now(timezone(timedelta(hours=3))).strftime("%d.%m.%Y %H:%M")},
         ensure_ascii=False,
