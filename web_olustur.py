@@ -53,7 +53,7 @@ def kayit(kod, ad, tur, m, takimlar, mac, son, yaklasan, verisiz=(), idd=None):
     takım: [ad, hücum, savunma, ilk yarı gol payı, ulusal lig verisi yok mu,
             korner hücum, korner savunma]  (korner modeli yoksa son ikisi None)
     yaklaşan: [ev, dep, tarih, piyasanın beklediği ev golü, dep golü, başlama anı,
-               İddaa oranları, piyasanın beklediği ilk yarı golü]
+               İddaa oranları, piyasanın beklediği ilk yarı golü, İddaa'daki maç numarası]
               (oranı yayımlanmamış maçta goller None; son ikisi yalnız İddaa'lı sayfada)"""
     idd = idd or {}
     mac_oran = sorted(((v[0], v[3] or 0, k[1], k[2], v[1], v[2], (v[4] if len(v) > 4 else None) or 0)
@@ -72,7 +72,8 @@ def kayit(kod, ad, tur, m, takimlar, mac, son, yaklasan, verisiz=(), idd=None):
                       round(m["pay"][t], 4), int(t in verisiz), kor(t, "huc"), kor(t, "sav")]
                      for t in takimlar],
         "yaklasan": [[e, d, t.strftime("%d.%m"), le and round(le, 3), ld and round(ld, 3), an] +
-                     ([_iddaa_kaydi(idd.get((kod, e, d))), round(l1, 3) or None] if idd else [])
+                     ([_iddaa_kaydi(idd.get((kod, e, d))), round(l1, 3) or None,
+                       idd.get((kod, e, d), {}).get("id")] if idd else [])
                      for t, an, e, d, le, ld, l1 in mac_oran],
     }
 
@@ -115,8 +116,14 @@ def main():
 
     with open(os.path.join(KLASOR, "sablon.html"), encoding="utf-8") as f:
         sayfa = f.read()
+    esleme = None
+    if idd:
+        import iddaa as _iddaa
+        esleme = _iddaa.PAZARLAR                # tarayıcı canlı oranları aynı tabloyla çözer
     sayfa = sayfa.replace("__VERI__", json.dumps(
-        {"ligler": ligler, "piyasaPayi": T.PIYASA_PAYI, "iddaa": bool(idd), "iddaaPazar": IDDAA_PAZAR,
+        {"iddaaEsleme": esleme, "iddaaAdres": _iddaa.MACLAR if idd else None,
+         "iddaaLigler": _iddaa.SOZLUK["ligler"] if idd else None,
+         "iddaaAdlar": _iddaa.SOZLUK["adlar"] if idd else None, "ligler": ligler, "piyasaPayi": T.PIYASA_PAYI, "iddaa": bool(idd), "iddaaPazar": IDDAA_PAZAR,
          "kornerR": T.KORNER_R, "kornerCizgiler": list(T.KORNER_CIZGILER),
          "uretim": datetime.now(timezone(timedelta(hours=3))).strftime("%d.%m.%Y %H:%M")},
         ensure_ascii=False,

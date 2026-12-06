@@ -102,7 +102,10 @@ seçer. Aynı maçlar listelenir; listeden tek tek eklenip karma kupon yapılabi
   çözülür (`iddaa.py`); her seçimde adil oranın yanında İddaa oranı, kuponda
   toplam İddaa oranı, beklenen geri dönüş ve MBS kuralı gösterilir. Program
   kuponu yalnızca İddaa'da oynanabilen seçimlerden kurar. Servis belgelenmiş
-  bir API değildir; ulaşılamazsa bu sayfa eski haliyle kalır.
+  bir API değildir; ulaşılamazsa bu sayfa eski haliyle kalır. Sayfa açıldığında
+  ve "Oranları yenile"ye basıldığında oranları tarayıcıdan doğrudan İddaa'dan
+  canlı alır; üretimden sonra programa giren maçlar `iddaa_adlar.json`
+  sözlüğüyle tanınır (her üretimde görülen takım adları eklenir).
 
 "Haftanın maçları" bölümü seçili ligin yaklaşan bütün maçlarını listeler ve her
 maç için düşük, orta ve riskli düzeyde programın en olası seçimini verir; tek

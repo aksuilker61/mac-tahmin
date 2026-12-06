@@ -231,6 +231,7 @@ button.satir.secili .ad::after { content: " ✓"; color: var(--accent); }
     <h1>Maç Tahmin<span class="rozet" id="rozet" hidden>İddaa oranlı</span></h1>
     <p class="alt">İki takımı seçin; olasılıklar ve adil oranlar anında hesaplanır. Yaklaşan maçlarda, oranı yayımlanmışsa tahmin o oranlara dayanır. Bir satıra tıklayarak seçimi kupona ekleyin.</p>
     <p class="surum" id="surum"></p>
+    <p class="surum" id="iddaa-satir" hidden><span id="iddaa-durum"></span> <button class="dugme kucuk" id="iddaa-yenile" type="button">Oranları yenile</button></p>
   </header>
 
   <section class="secim">
@@ -843,7 +844,7 @@ function ciz() {
     lig.mac + " maç, son veri " + lig.son + ". " +
     (lig.tur === "kupa" ? "Takım gücü, kendi ligindeki güç ile ligin Avrupa'daki düzeyinin çarpımıdır. " : "") +
     (verisiz.length ? verisiz.join(" ve ") + " için ulusal lig verisi yok; gücü yalnızca Avrupa maçlarından tahmin edildi, belirsizlik daha yüksek. " : "") +
-    (VERI.iddaa ? "İddaa sütunu iddaa.com programındaki orandır ve İddaa'nın payını içerir; oynamadan önce güncel oranı ve MBS'yi İddaa'da doğrulayın. İddaa 18 yaşından büyükler içindir. " : "") +
+    (VERI.iddaa ? "İddaa sütunu iddaa.com programındaki orandır ve İddaa'nın payını içerir; sayfa açıldığında ve \"Oranları yenile\"ye basıldığında canlı alınır. Oynamadan önce oranı ve MBS'yi İddaa'da doğrulayın. İddaa 18 yaşından büyükler içindir. " : "") +
     "Oran = 1 / olasılık, bahis şirketi komisyonu içermez. Kaynaklar: sonuçlar, xG ve bahis şirketlerinin ortalama oranları football-data.co.uk; yaklaşan maçlar, oranları ve Avrupa kupaları ESPN. Veriler " + VERI.uretim + " (TSİ) itibarıyladır ve günde üç kez yenilenir. İstatistiksel tahmindir, kesinlik taşımaz.";
 }
 
@@ -866,6 +867,117 @@ const acilis = VERI.ligler.find(l => l.kod === "T1" && baslamamis(l).length) ||
   VERI.ligler.find(l => baslamamis(l).length) || VERI.ligler.find(l => l.kod === "T1") || VERI.ligler[0];
 $("lig").value = acilis.kod;
 takimlariDoldur(); kuponCiz(); ciz();
+
+// ---- İddaa'lı sayfa: oranlar sayfa açılınca doğrudan İddaa'dan canlı alınır ----
+function paysiz(...oranlar) {
+  const t = oranlar.map(x => 1 / x);
+  if (t.some(x => !(x > 0 && x < 1))) return null;
+  const top = t.reduce((a, b) => a + b, 0);
+  return t.map(x => x / top);
+}
+function ustOlasiligi(lam, cizgi) { let kum = 0; for (let k = 0; k <= Math.floor(cizgi); k++) kum += poisson(lam, k); return 1 - kum; }
+function toplamCoz(pUst, cizgi) {         // üst olasılığını veren toplam gol beklentisi
+  let a = 0.4, b = 7;
+  for (let i = 0; i < 40; i++) { const t = (a + b) / 2; if (ustOlasiligi(t, cizgi) < pUst) a = t; else b = t; }
+  return (a + b) / 2;
+}
+function galibiyetFarki(le, ld) {         // P(ev kazanır) - P(deplasman kazanır)
+  const e = [], d = []; let f = 0;
+  for (let k = 0; k < 11; k++) { e.push(poisson(le, k)); d.push(poisson(ld, k)); }
+  for (let x = 0; x < 11; x++) for (let y = 0; y < 11; y++) if (x !== y) f += (x > y ? 1 : -1) * e[x] * d[y];
+  return f;
+}
+function lamdaCoz(p1, p2, pUst, cizgi) {  // oran olasılıkları -> (ev, deplasman) beklenen gol
+  const T = toplamCoz(pUst, cizgi);
+  let a = 0.02, b = 0.98;
+  for (let i = 0; i < 32; i++) { const pay = (a + b) / 2; if (galibiyetFarki(T * pay, T * (1 - pay)) < p1 - p2) a = pay; else b = pay; }
+  const pay = (a + b) / 2;
+  return [T * pay, T * (1 - pay)];
+}
+function iddaaSecenekAdi(cevir, ad) {
+  if (cevir == null) return ad;
+  if (cevir === "x0") return ad.split("/").map(p => (p === "0" ? "X" : p)).join("/");
+  if (cevir === "msile") { const i = ad.indexOf(" ve "); return i < 0 ? ad : (ad.slice(0, i) === "0" ? "X" : ad.slice(0, i)) + ad.slice(i); }
+  return cevir[ad] || ad;
+}
+// Bir İddaa maç kaydından oranları ve piyasanın beklediği golleri çıkarır
+function iddaaAyikla(olay) {
+  const oran = {}, kayit = {};
+  for (const m of olay.m || []) {
+    const tanim = VERI.iddaaEsleme[m.t + "_" + m.st];
+    if (!tanim) continue;
+    let baslik = tanim[0];
+    if (baslik.includes("%s")) { if (!m.sov) continue; baslik = baslik.replace("%s", m.sov); }
+    const sec = {};
+    for (const o of m.o || []) { const x = +o.odd; if (x > 1) sec[iddaaSecenekAdi(tanim[1], o.n)] = x; }   // 1,00: oynanamaz
+    if (!Object.keys(sec).length) continue;
+    let sira = VERI.iddaaPazar.indexOf(baslik);
+    if (sira < 0) { VERI.iddaaPazar.push(baslik); sira = VERI.iddaaPazar.length - 1; }
+    kayit[sira] = [m.mbc || olay.mbc || 1, sec]; oran[baslik] = sec;
+  }
+  let gol = null, ilk = null;
+  const ms = oran["Maç Sonucu (1X2)"] || {}, x = paysiz(ms["1"], ms["X"], ms["2"]);
+  if (x) {
+    for (const c of ["1.5", "0.5"]) {
+      const au = oran["İlk Yarı " + c + " Alt/Üst"], g = au && paysiz(au["Üst"], au["Alt"]);
+      if (g) { ilk = toplamCoz(g[0], +c); break; }
+    }
+    for (const c of ["2.5", "3.5", "1.5"]) {
+      const au = oran[c + " Gol Alt/Üst"], g = au && paysiz(au["Üst"], au["Alt"]);
+      if (g) { gol = lamdaCoz(x[0], x[2], g[0], +c); break; }
+    }
+  }
+  return { kayit, gol, ilk };
+}
+function iddaaUygula(m, olay) {
+  const a = iddaaAyikla(olay);
+  if (!Object.keys(a.kayit).length) return false;
+  const t = new Date(olay.d * 1000), iki = n => String(n).padStart(2, "0");
+  m[2] = iki(t.getDate()) + "." + iki(t.getMonth() + 1); m[5] = olay.d; m[6] = a.kayit; m[8] = olay.i;
+  if (a.gol) { m[3] = a.gol[0]; m[4] = a.gol[1]; m[7] = a.ilk; }
+  return true;
+}
+async function iddaaYenile() {
+  const durum = $("iddaa-durum"), dugme = $("iddaa-yenile");
+  dugme.disabled = true; durum.textContent = "İddaa oranları alınıyor…";
+  try {
+    const yanit = await fetch(VERI.iddaaAdres, { cache: "no-store" });
+    const veri = await yanit.json();
+    if (!veri.isSuccess) throw new Error("servis hata döndürdü");
+    const olaylar = new Map(veri.data.events.map(o => [o.i, o]));
+    let n = 0, yeni = 0;
+    for (const lig of VERI.ligler) for (const m of lig.yaklasan) {
+      const o = m[8] && olaylar.get(m[8]);
+      if (o) { if (iddaaUygula(m, o)) n++; olaylar.delete(m[8]); }
+    }
+    // Sayfa üretildikten sonra İddaa programına giren maçlar: ad sözlüğüyle tanınır
+    for (const o of olaylar.values()) {
+      const kod = VERI.iddaaLigler[o.ci];
+      if (!kod || o.sid !== 1 || o.d * 1000 < Date.now()) continue;
+      const lig = VERI.ligler.find(l => l.kod === kod), adlar = VERI.iddaaAdlar[kod] || {};
+      const ev = adlar[o.hn], dep = adlar[o.an];
+      if (!lig || !ev || !dep || ev === dep || !lig.takimlar.some(t => t[0] === ev) || !lig.takimlar.some(t => t[0] === dep)) continue;
+      let m = lig.yaklasan.find(x => x[0] === ev && x[1] === dep);
+      const vardi = !!m;
+      if (!m) m = [ev, dep, "", null, null, o.d, null, null, o.i];
+      if (iddaaUygula(m, o)) { n++; if (!vardi) { lig.yaklasan.push(m); yeni++; } }
+    }
+    for (const lig of VERI.ligler) lig.yaklasan.sort((a, b) => (a[5] || 0) - (b[5] || 0));
+    const t = new Date(), iki = x => String(x).padStart(2, "0");
+    durum.textContent = "İddaa oranları canlı alındı: " + iki(t.getHours()) + ":" + iki(t.getMinutes()) + " · " + n + " maç" + (yeni ? " (" + yeni + " yeni)" : "") + ".";
+  } catch (hata) {
+    durum.textContent = "İddaa'ya şu an ulaşılamadı; sayfadaki oranlar " + VERI.uretim + " tarihli.";
+  }
+  dugme.disabled = false;
+  const evS = $("ev").value, depS = $("dep").value;
+  takimlariDoldur(); $("ev").value = evS; $("dep").value = depS;
+  kuponCiz(); ciz();
+}
+if (VERI.iddaa) {
+  $("iddaa-satir").hidden = false;
+  $("iddaa-yenile").addEventListener("click", iddaaYenile);
+  iddaaYenile();
+}
 for (const b of document.querySelectorAll("[data-oto]")) b.addEventListener("click", () => otoKupon(b.dataset.oto));
 $("temizle").addEventListener("click", () => { kupon = []; kuponKaydet(); kuponCiz(); ciz(); });
 $("lig").addEventListener("change", () => { takimlariDoldur(); ciz(); });

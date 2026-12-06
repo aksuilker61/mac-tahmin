@@ -1,0 +1,46 @@
+{
+"F1": {
+"Marsilya": "Marseille",
+"Nice": "Nice"
+},
+"F2": {
+"Reims": "Reims",
+"Rodez AF": "Rodez"
+},
+"G1": {
+"Atromitos": "Atromitos",
+"Paneitolikos": "Panetolikos"
+},
+"I1": {
+"AC Milan": "Milan",
+"Cagliari": "Cagliari",
+"Fiorentina": "Fiorentina",
+"Parma": "Parma",
+"Sassuolo": "Sassuolo",
+"Venezia": "Venezia"
+},
+"P1": {
+"A. de Viseu ": "Academico Viseu",
+"Alverca FC": "Alverca",
+"Famalicao": "Famalicao",
+"Moreirense": "Moreirense"
+},
+"SP1": {
+"Atletico Madrid": "Ath Madrid",
+"Malaga CF": "Malaga",
+"Real Betis": "Betis",
+"Sevilla": "Sevilla"
+},
+"SP2": {
+"CF Burgos": "Burgos",
+"Cadiz": "Cadiz",
+"Cordoba": "Cordoba",
+"Girona": "Girona",
+"Las Palmas": "Las Palmas",
+"Real Valladolid": "Valladolid"
+},
+"T1": {
+"Göztepe": "Goztep",
+"Kasımpaşa": "Kasimpasa"
+}
+}
