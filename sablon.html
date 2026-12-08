@@ -178,6 +178,8 @@ button.satir.secili .ad::after { content: " ✓"; color: var(--accent); }
 .bacak .iddaa { white-space: nowrap; font-size: 13px; }
 .surum { font-size: 13px; margin: 6px 0 0; }
 .surum a { color: var(--accent); font-weight: 600; }
+.hepsi { display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); cursor: pointer; }
+.hepsi input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
 .iddaa-satir { display: flex; flex-direction: column; gap: 6px; color: var(--muted); }
 .rozet { display: inline-block; font-family: var(--body); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: var(--accent-fg); background: var(--accent); border-radius: 999px; padding: 3px 10px; vertical-align: middle; margin-left: 8px; }
 .satir.favori .ad, .satir.favori .yuzde { font-weight: 600; color: var(--accent); }
@@ -273,6 +275,8 @@ button.satir.secili .ad::after { content: " ✓"; color: var(--accent); }
       <div class="tek" id="tek"></div>
     </div>
   </section>
+
+  <label class="hepsi" id="hepsi-satir" hidden><input type="checkbox" id="hepsi"> <span id="hepsi-metin"></span></label>
 
   <section class="pazarlar" id="pazarlar"></section>
 
@@ -792,7 +796,7 @@ function ciz() {
   const skor = $("skor"), kunye = $("kunye"), kutu = $("pazarlar");
   skor.textContent = ""; kutu.textContent = "";
   if (ev[0] === dep[0]) {
-    $("durum").textContent = ""; $("tek-bolum").hidden = true;
+    $("durum").textContent = ""; $("tek-bolum").hidden = true; $("hepsi-satir").hidden = true;
     kunye.textContent = "Ev sahibi ve deplasman için farklı takımlar seçin.";
     return;
   }
@@ -818,8 +822,16 @@ function ciz() {
   const mm = oran || [ev[0], dep[0]];
   for (const [k, ad] of DUZEYLER) tek.appendChild(secimDugmesi(enIyiSecim(lig, mm, RISK[k].alt, RISK[k].ust), ad));
   $("tek-bolum").hidden = false;
-  let bolum = null;
-  for (const [baslik, secenekler, grup] of r.pazarlar) {
+  // İddaa'lı maçta varsayılan olarak yalnızca İddaa'da açık olan pazarlar ve seçenekler gösterilir
+  const hepsi = $("hepsi").checked;
+  let bolum = null, gizliPazar = 0, gizliSecim = 0;
+  for (const [baslik, tumSecenekler, grup] of r.pazarlar) {
+    let secenekler = tumSecenekler;
+    if (idd && !hepsi) {
+      secenekler = tumSecenekler.filter(s => iddaaOrani(lig, ev[0], dep[0], baslik, s[0]));
+      if (!secenekler.length) { gizliPazar++; continue; }
+      gizliSecim += tumSecenekler.length - secenekler.length;
+    }
     if (grup !== bolum) { bolum = grup; kutu.appendChild(el("h2", "bolum", grup)); }
     const p = el("div", "pazar" + (secenekler.some(s => s[0].length > 7) ? " genis" : ""));
     p.appendChild(el("h3", "", baslik));
@@ -847,6 +859,9 @@ function ciz() {
     }
     kutu.appendChild(p);
   }
+  $("hepsi-satir").hidden = !idd;
+  $("hepsi-metin").textContent = "İddaa'da açılmamış pazarları ve seçenekleri de göster" +
+    (idd && !hepsi && (gizliPazar || gizliSecim) ? " (" + gizliPazar + " pazar, " + gizliSecim + " seçenek gizli)" : "");
   const verisiz = [ev, dep].filter(t => t[4]).map(t => t[0]);
   $("not").textContent = (lig.tur === "kupa" ? "Son 3 yılın Avrupa kupası maçları: " : lig.ad + ": ") +
     lig.mac + " maç, son veri " + lig.son + ". " +
@@ -985,6 +1000,7 @@ async function iddaaYenile() {
   takimlariDoldur(); $("ev").value = evS; $("dep").value = depS;
   kuponCiz(); ciz();
 }
+$("hepsi").addEventListener("change", ciz);
 if (VERI.iddaa) {
   $("iddaa-satir").hidden = false;
   $("iddaa-yenile").addEventListener("click", iddaaYenile);

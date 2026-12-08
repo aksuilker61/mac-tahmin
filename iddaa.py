@@ -39,7 +39,7 @@ TAKIM_ADI = {
     "MK Dons": "Milton Keynes Dons", "Kopenhag": "F.C. København", "Kuopion": "KuPS Kuopio",
     "Kızıl Yıldız": "Red Star Belgrade", "Zalgiris Kaunas": "Kauno Zalgiris", "Marsilya": "Marseille",
     "PSV": "PSV Eindhoven", "N. Madeira": "Nacional", "Sporting Lizbon": "Sp Lisbon",
-    "Cenova": "Genoa", "Karabağ": "FK Qarabag", "Dinamo Kiev": "Dynamo Kyiv",
+    "Cenova": "Genoa", "K Almaty": "Kairat Almaty", "Karabağ": "FK Qarabag", "Dinamo Kiev": "Dynamo Kyiv",
     "Bodo Glimt": "Bodo/Glimt", "Inter": "Inter", "Inter Club De Escaldes": "Inter D'Escaldes",
 }
 
