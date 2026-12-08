@@ -505,6 +505,11 @@ function macSaati(m) {
   return iki(t.getDate()) + "." + iki(t.getMonth() + 1) + " " + iki(t.getHours()) + ":" + iki(t.getMinutes());
 }
 
+// İki İddaa oran türü var: standart oran (bayiler ve bütün yasal siteler; varsayılan) ve
+// yalnızca iddaa.com'da geçerli, biraz daha yüksek Kral Oran
+let iddaaKral = false;
+try { iddaaKral = localStorage.getItem("mac-tahmin-kral") === "1"; } catch (e) {}
+
 // Bir seçimin İddaa oranı ve MBS'i: {oran, mbs}; İddaa'da yoksa (ya da sayfa İddaa'sızsa) null
 function iddaaOrani(lig, evAd, depAd, pazar, secim) {
   if (!VERI.iddaa || !lig) return null;
@@ -557,7 +562,7 @@ function kuponCiz() {
     sil.setAttribute("aria-label", k.ev + " – " + k.dep + " seçimini kupondan çıkar");
     sil.addEventListener("click", () => { kupon = kupon.filter(x => x !== k); kuponKaydet(); kuponCiz(); ciz(); });
     li.append(mac, el("span", "yuzde", "%" + tr(ol * 100, 1)), el("span", "oran", tr(1 / Math.max(ol, 1e-9), 2)));
-    li.append(el("span", "iddaa", !VERI.iddaa ? "" : io ? "İddaa " + tr(io.oran, 2) : "İddaa –"));
+    li.append(el("span", "iddaa", !VERI.iddaa ? "" : (iddaaKral ? "Kral " : "İddaa ") + (io ? tr(io.oran, 2) : "–")));
     li.append(sil);
     liste.appendChild(li);
   }
@@ -568,7 +573,7 @@ function kuponCiz() {
                 kutu("Toplam adil oran", tr(1 / Math.max(carpim, 1e-9), 2)));
   const not = $("iddaa-not"); not.hidden = !iddaaVar; not.className = "dip";
   if (iddaaVar === kupon.length) {
-    toplam.append(kutu("Toplam İddaa oranı", tr(iddaaCarpim, 2)));
+    toplam.append(kutu(iddaaKral ? "Toplam Kral Oran (iddaa.com)" : "Toplam İddaa oranı (standart)", tr(iddaaCarpim, 2)));
     const geri = Math.round(iddaaCarpim * carpim * 100);
     not.textContent = "Bu kuponda 100 TL'lik bahis tutarsa " + Math.round(iddaaCarpim * 100) + " TL öder; programın olasılığına göre uzun vadede 100 TL'ye ortalama " + geri + " TL geri döner." +
       (geri >= 100 ? " 100'ün üstü, programın İddaa'dan farklı düşündüğünü gösterir; bu çoğu zaman gerçek bir fırsat değil, modelin o pazardaki hatasıdır." : "");
@@ -660,7 +665,7 @@ function secimDugmesi(x, ad) {
   b.append(el("span", "duzey", duzeyAdi(ad)), el("b", "", kisaPazar(x.pazar) + ": " + x.secim),
            el("span", "", "%" + tr(x.ol * 100, 0) + " · oran " + tr(1 / x.ol, 2)));
   const io = iddaaOrani(VERI.ligler.find(l => l.kod === x.lig), x.ev, x.dep, x.pazar, x.secim);
-  if (io) b.append(el("span", "iddaa-kucuk", "İddaa " + tr(io.oran, 2)));
+  if (io) b.append(el("span", "iddaa-kucuk", (iddaaKral ? "Kral " : "İddaa ") + tr(io.oran, 2)));
   b.addEventListener("click", () => kuponSec(x.lig, x.ev, x.dep, x.pazar, x.secim));
   return b;
 }
@@ -837,7 +842,7 @@ function ciz() {
     p.appendChild(el("h3", "", baslik));
     const b = el("div", "satir baslik-satir");
     b.append(el("span", "", ""), el("span", "", ""), el("span", "yuzde", "Olasılık"), el("span", "oran", idd ? "Adil" : "Oran"));
-    if (idd) b.append(el("span", "iddaa", "İddaa"));
+    if (idd) b.append(el("span", "iddaa", iddaaKral ? "Kral" : "İddaa"));
     p.appendChild(b);
     const enb = Math.max(...secenekler.map(s => s[1]));
     for (const [ad, ol] of secenekler) {
@@ -892,9 +897,7 @@ $("lig").value = acilis.kod;
 takimlariDoldur(); kuponCiz(); ciz();
 
 // ---- İddaa'lı sayfa: oranlar sayfa açılınca doğrudan İddaa'dan canlı alınır ----
-// İki oran türü var: standart oran (bayiler ve bütün yasal siteler) ve iddaa.com'a özel Kral Oran
-let iddaaKral = false;
-try { iddaaKral = localStorage.getItem("mac-tahmin-kral") === "1"; } catch (e) {}
+
 function paysiz(...oranlar) {
   const t = oranlar.map(x => 1 / x);
   if (t.some(x => !(x > 0 && x < 1))) return null;
@@ -1001,6 +1004,23 @@ async function iddaaYenile() {
   kuponCiz(); ciz();
 }
 $("hepsi").addEventListener("change", ciz);
+
+// Açık kalmış eski bir sekme yeni program sürümünü fark edince kendini yeniler
+async function surumKontrol() {
+  try {
+    const yanit = await fetch("surum.txt?x=" + Date.now(), { cache: "no-store" });
+    if (!yanit.ok) return;
+    const kod = (await yanit.text()).trim();
+    if (!kod || kod === VERI.kod) return;
+    let denendi = null;
+    try { denendi = sessionStorage.getItem("mac-tahmin-surum"); } catch (e) {}
+    if (denendi === kod) return;                       // bu sürüm için zaten bir kez yenilendi
+    try { sessionStorage.setItem("mac-tahmin-surum", kod); } catch (e) {}
+    location.replace(location.pathname + "?v=" + kod);
+  } catch (e) {}
+}
+surumKontrol();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) surumKontrol(); });
 if (VERI.iddaa) {
   $("iddaa-satir").hidden = false;
   $("iddaa-yenile").addEventListener("click", iddaaYenile);

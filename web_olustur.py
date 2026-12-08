@@ -9,6 +9,7 @@ katsayılarını hesaplayıp sablon.html içine gömer, index.html olarak yazar.
 Sayfa internetten veri çekmez; tahminler ve yaklaşan maçların bahis oranları
 bu betiğin çalıştığı andaki veriye dayanır. Güncellemek için yeniden çalıştırın.
 """
+import hashlib
 import json
 import os
 import sys
@@ -116,12 +117,18 @@ def main():
 
     with open(os.path.join(KLASOR, "sablon.html"), encoding="utf-8") as f:
         sayfa = f.read()
+    # Program sürümü: kod değişince açık kalmış eski sekmeler kendini yeniler (surum.txt)
+    ozet = hashlib.sha1()
+    for dosya in ("sablon.html", "web_olustur.py", "tahmin.py", "avrupa.py", "piyasa.py", "iddaa.py"):
+        with open(os.path.join(KLASOR, dosya), "rb") as f:
+            ozet.update(f.read())
+    kod = ozet.hexdigest()[:10]
     esleme = None
     if idd:
         import iddaa as _iddaa
         esleme = _iddaa.PAZARLAR                # tarayıcı canlı oranları aynı tabloyla çözer
     sayfa = sayfa.replace("__VERI__", json.dumps(
-        {"iddaaEsleme": esleme, "iddaaAdres": _iddaa.MACLAR if idd else None,
+        {"kod": kod, "iddaaEsleme": esleme, "iddaaAdres": _iddaa.MACLAR if idd else None,
          "iddaaLigler": _iddaa.SOZLUK["ligler"] if idd else None,
          "iddaaAdlar": _iddaa.SOZLUK["adlar"] if idd else None, "ligler": ligler, "piyasaPayi": T.PIYASA_PAYI, "iddaa": bool(idd), "iddaaPazar": IDDAA_PAZAR,
          "kornerR": T.KORNER_R, "kornerCizgiler": list(T.KORNER_CIZGILER),
@@ -136,6 +143,9 @@ def main():
         os.makedirs(os.path.dirname(cikti) or ".", exist_ok=True)
     with open(cikti, "w", encoding="utf-8") as f:
         f.write(sayfa)
+    if "--tam" in sys.argv:
+        with open(os.path.join(os.path.dirname(cikti), "surum.txt"), "w", encoding="utf-8") as f:
+            f.write(kod + "\n")
     print("%s yazıldı (%d KB)" % (cikti, len(sayfa.encode()) // 1024))
 
 

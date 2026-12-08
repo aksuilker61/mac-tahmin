@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths-ignore: [index.html, iddaa.html, iddaa_adlar.json]
+    paths-ignore: [index.html, iddaa.html, iddaa_adlar.json, surum.txt]
 
 permissions:
   contents: write
@@ -36,7 +36,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.html iddaa.html iddaa_adlar.json
+          git add index.html iddaa.html iddaa_adlar.json surum.txt
           if git diff --cached --quiet; then
             echo "Değişiklik yok"
           else
